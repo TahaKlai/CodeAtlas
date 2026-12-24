@@ -1,8 +1,10 @@
+mod server;
 use clap::{Parser, ValueEnum};
 use codeatlas::{graph::*, scan};
 use std::path::PathBuf;
 #[derive(Clone, ValueEnum)]
 enum Command {
+    Serve,
     Scan,
     Analyze,
     Graph,
@@ -20,6 +22,10 @@ enum Format {
 struct Args {
     command: Command,
     root: PathBuf,
+    #[arg(long, default_value_t = 50900)]
+    port: u16,
+    #[arg(long)]
+    approve: Option<PathBuf>,
     #[arg(long)]
     include: Vec<String>,
     #[arg(long)]
@@ -44,6 +50,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         rayon::ThreadPoolBuilder::new()
             .num_threads(n.get())
             .build_global()?
+    }
+    if matches!(a.command, Command::Serve) {
+        tokio::runtime::Runtime::new()?.block_on(server::serve(a.root, a.port, a.approve))?;
+        return Ok(());
     }
     let (units, warnings) = scan(&a.root, &a.include, &a.exclude, a.max_bytes, a.sequential)?;
     let g = build(&units);

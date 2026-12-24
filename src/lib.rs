@@ -56,6 +56,23 @@ pub fn scan(
     limit: u64,
     serial: bool,
 ) -> Result<(Vec<Unit>, Vec<String>), Box<dyn std::error::Error>> {
+    scan_controlled(root, include, exclude, limit, serial, &Progress::default())
+}
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+#[derive(Default)]
+pub struct Progress {
+    pub total: AtomicUsize,
+    pub done: AtomicUsize,
+    pub stop: AtomicBool,
+}
+pub fn scan_controlled(
+    root: &Path,
+    include: &[String],
+    exclude: &[String],
+    limit: u64,
+    serial: bool,
+    p: &Progress,
+) -> Result<(Vec<Unit>, Vec<String>), Box<dyn std::error::Error>> {
     if !root.is_dir() || root.is_symlink() {
         return Err("expected a real directory".into());
     }
@@ -72,6 +89,9 @@ pub fn scan(
         .filter_entry(|e| e.depth() == 0 || safe(e))
         .build()
     {
+        if p.stop.load(Relaxed) {
+            return Err("cancelled".into());
+        }
         let e = match entry {
             Ok(e) => e,
             Err(err) => {
@@ -92,7 +112,12 @@ pub fn scan(
         }
     }
     paths.sort();
+    p.total.store(paths.len(), Relaxed);
+    let progress = p;
     let read = |(id, p): (String, std::path::PathBuf)| -> Result<Unit, String> {
+        if progress.stop.load(Relaxed) {
+            return Err("cancelled".into());
+        }
         let load = || -> io::Result<String> {
             if !p.canonicalize()?.starts_with(&root) || p.is_symlink() {
                 return Err(io::Error::other("unsafe path"));
@@ -107,7 +132,9 @@ pub fn scan(
             String::from_utf8(buf).map_err(io::Error::other)
         };
         let s = load().map_err(|err| format!("{id}: {err}"))?;
-        Ok(java::parse(id, &s))
+        let unit = java::parse(id, &s);
+        progress.done.fetch_add(1, Relaxed);
+        Ok(unit)
     };
     let results: Vec<_> = if serial {
         paths.into_iter().map(read).collect()
