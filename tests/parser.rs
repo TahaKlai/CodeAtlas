@@ -60,3 +60,27 @@ fn discovery() {
     );
     fs::remove_dir_all(d).unwrap()
 }
+#[test]
+fn depth_limit() {
+    let s = format!(
+        "class Deep {{ int x = {}0{}; }}",
+        "(".repeat(200),
+        ")".repeat(200)
+    );
+    assert!(parse("deep.java".into(), &s).depth_limit.is_some());
+}
+#[cfg(unix)]
+#[test]
+fn links_are_excluded() {
+    let d = std::env::temp_dir().join(format!("atlas-links-{}", std::process::id()));
+    std::fs::create_dir(&d).unwrap();
+    std::os::unix::fs::symlink(
+        std::env::current_dir()
+            .unwrap()
+            .join("examples/java-project/shop/core/Order.java"),
+        d.join("Alias.java"),
+    )
+    .unwrap();
+    assert!(scan(&d, &[], &[], 2000, true).unwrap().0.is_empty());
+    std::fs::remove_dir_all(d).unwrap();
+}

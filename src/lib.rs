@@ -118,6 +118,9 @@ pub fn scan(
     for r in results {
         match r {
             Ok(u) => {
+                if u.depth_limit.is_some() {
+                    warnings.push(format!("{}: AST depth exceeds 128, skipped", u.path));
+                }
                 if !u.errors.is_empty() {
                     warnings.push(format!("{}: syntax errors, partial results", u.path))
                 }

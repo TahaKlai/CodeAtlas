@@ -47,6 +47,7 @@ pub struct Unit {
     pub imports: Vec<Reference>,
     pub types: Vec<Type>,
     pub errors: Vec<Site>,
+    pub depth_limit: Option<Site>,
 }
 
 fn children(n: Node) -> Vec<Node> {
@@ -198,14 +199,16 @@ pub fn parse(path: String, s: &str) -> Unit {
         path,
         ..Default::default()
     };
-    let mut stack = vec![tree.root_node()];
-    while let Some(n) = stack.pop() {
+    let mut stack = vec![(tree.root_node(), 0)];
+    while let Some((n, depth)) = stack.pop() {
+        if depth > 128 {
+            u.depth_limit = Some(site(n));
+            return u;
+        }
         if n.is_error() || n.is_missing() {
             u.errors.push(site(n))
         }
-        if n.has_error() {
-            stack.extend(n.children(&mut n.walk()))
-        }
+        stack.extend(n.children(&mut n.walk()).map(|x| (x, depth + 1)))
     }
     for n in children(tree.root_node()) {
         match n.kind() {
