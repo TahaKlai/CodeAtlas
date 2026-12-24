@@ -18,3 +18,7 @@ debug = 0
 incremental = false
 [profile.bench]
 opt-level = 2
+
+[[bench]]
+name = "analysis"
+harness = false
