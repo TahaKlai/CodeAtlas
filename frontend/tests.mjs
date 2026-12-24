@@ -161,8 +161,15 @@ try {
   await count(9);
   await snap("shop");
   await click("Workspace");
+  await p.getByText("Dispatch").click();
+  await count(5);
+  await click("API Mapping");
+  await p.getByText("Dynamic", { exact: true }).waitFor();
+  await p.getByText("Inferred", { exact: true }).waitFor();
+  await snap("mapping");
+  await click("Workspace");
   await p.locator("section .row").last().click();
-  await p.getByText("No Java types found").waitFor();
+  await p.getByText("No Java or TypeScript types found").waitFor();
   const src = "class Test { int x; }";
   await writeFile(join(tmp, "Test.java"), src);
   await click("Refresh analysis");
@@ -173,7 +180,7 @@ try {
     await route.fulfill({ status: 422 });
   });
   await click("Refresh analysis");
-  await p.getByText("Scanning Java files", { exact: true }).waitFor();
+  await p.getByText("Scanning source files", { exact: true }).waitFor();
   await p.locator(".error").waitFor();
   assert.deepEqual(errors, []);
   console.log(

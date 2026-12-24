@@ -1,8 +1,10 @@
+import { Mapping } from "./Mapping";
 import { diagram } from "./export";
 import { Quality } from "./Quality";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, useMemo, useRef } from "react";
 import {
+  Cable,
   Gauge,
   Scale,
   Search,
@@ -53,6 +55,7 @@ const pages = [
   "Research",
   "Code Quality",
   "Architecture Rules",
+  "API Mapping",
 ];
 const icons = [
   FolderOpen,
@@ -67,6 +70,7 @@ const icons = [
   FlaskConical,
   Gauge,
   Scale,
+  Cable,
 ];
 function App() {
   const [report, R] = useState<Report>(),
@@ -98,7 +102,7 @@ function App() {
   }
   async function load(i: number) {
     E("");
-    H("Scanning Java files");
+    H("Scanning source files");
     const timer = setInterval(async () => {
       const p = await api("progress").catch(() => null);
       if (p?.total) H((s) => s && p.processed + " / " + p.total + " files");
@@ -221,7 +225,7 @@ function App() {
     localStorage.theme = light ? "dark" : "light";
     L(!light);
   };
-  const name = roots.projects[project] ?? "Java project";
+  const name = roots.projects[project] ?? "Project";
   const matches = nodes
     .filter((t) => t.id.toLowerCase().includes(query.toLowerCase()))
     .slice(0, 10);
@@ -300,7 +304,7 @@ function App() {
         </button>
       </header>
       <nav>
-        {[0, 1, 2, 3, 4, 5, 8, 10, 11, 9, 6, 7].map((i) => {
+        {[0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 9, 6, 7].map((i) => {
           const Icon = icons[i];
           return (
             <div key={i} className={"nav" + i}>
@@ -375,7 +379,7 @@ function App() {
           </section>
         ) : page === 0 ? (
           <section>
-            <h2>Open a Java project</h2>
+            <h2>Open a Java or TypeScript project</h2>
             <p>
               Choose an authorized directory. Analysis stays on this computer.
               Approved folders remain available until the server stops.
@@ -390,7 +394,7 @@ function App() {
               <button className="row" key={i} onClick={() => load(i)}>
                 <FolderOpen />
                 {p}
-                <small>{i < 2 ? "Bundled example" : "Approved folder"}</small>
+                <small>{i < 3 ? "Bundled example" : "Approved folder"}</small>
                 {project === i && <Check />}
                 <ChevronRight />
               </button>
@@ -403,7 +407,7 @@ function App() {
               Theme <small>{light ? "Light" : "Dark"}</small>
             </button>
             <h3>Analysis</h3>
-            <p>Java · Tree-sitter · Rayon · 2 MiB per file</p>
+            <p>Java + TypeScript · Tree-sitter · Rayon · 2 MiB per file</p>
             <p>
               Session-only project selection. Exports may include private
               identifiers and paths.
@@ -436,7 +440,7 @@ function App() {
           </section>
         ) : !report || !n || !g ? (
           <section>
-            <h2>No Java types found</h2>
+            <h2>No Java or TypeScript types found</h2>
             <button onClick={() => go(0)}>Choose another project</button>
             {report?.warnings.map((w, i) => (
               <p key={i}>{w}</p>
@@ -444,7 +448,16 @@ function App() {
           </section>
         ) : page === 1 || page === 6 ? (
           <section>
-            <h2>{name} · Java</h2>
+            <h2>
+              {name} ·{" "}
+              {[
+                ...new Set(
+                  report.files.map((f) =>
+                    f.path.endsWith(".ts") ? "TypeScript" : "Java",
+                  ),
+                ),
+              ].join(" + ")}
+            </h2>
             <p>
               Analyzed at {stamp} in {report.ms.toFixed(2)} ms
             </p>
@@ -506,6 +519,8 @@ function App() {
             configure={page === 11}
             focus={focus}
           />
+        ) : page === 12 && data ? (
+          <Mapping data={data} focus={focus} />
         ) : page === 3 ? (
           <section>
             <h2>Reference evidence</h2>
@@ -623,6 +638,9 @@ function App() {
                   <p>No matching types</p>
                 )}
                 <footer>
+                  {visible.links.some((l) =>
+                    l.rows.every((r) => r.status === "inferred"),
+                  ) && <span>┄ Inferred</span>}
                   {[...new Set(nodes.map((t) => t.role))].map((r) => (
                     <span key={r}>
                       <i style={{ background: roles[r][0] }} />

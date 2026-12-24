@@ -23,6 +23,7 @@ export const roles: Record<string, [string, typeof Box]> = {
   Entity: ["#ffb561", Box],
   Interface: ["#ef91cf", Diamond],
   Type: ["#92acff", Braces],
+  Component: ["#ff87ad", Braces],
 };
 export function Badge({ n }: { n: NodeInfo }) {
   const [color, Icon] = roles[n.role];

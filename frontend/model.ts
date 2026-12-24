@@ -11,7 +11,19 @@ export type Member = {
   complexity: number | null;
   nesting: number;
 };
-export type Type = { id: string; declaration: Member; members: Member[] };
+export type Endpoint = {
+  method: string;
+  path: string | null;
+  at: { line: number };
+  client: boolean;
+  candidates: string[];
+};
+export type Type = {
+  endpoints: Endpoint[];
+  id: string;
+  declaration: Member;
+  members: Member[];
+};
 export type Edge = {
   from: string;
   target: string;
@@ -72,7 +84,7 @@ export function model(r: Report) {
   const nodes = g.nodes.map((id, i) => {
     const t = types.get(id)!;
     const role =
-      ["Controller", "Service", "Repository", "Entity"].find(
+      ["Controller", "Service", "Repository", "Entity", "Component"].find(
         (k) =>
           t.declaration.annotations.some((a) => a.endsWith(k)) ||
           t.declaration.name.endsWith(k),
