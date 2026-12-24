@@ -27,38 +27,26 @@ async fn projects(State(app): State<Shared>) -> Json<Value> {
         json!({"projects":roots.iter().map(|p|p.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>(),"picker":cfg!(windows)}),
     )
 }
+#[cfg(windows)]
+fn pick_folder() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Select a Java project for read-only analysis in CodeAtlas")
+        .pick_folder()
+}
+#[cfg(not(windows))]
+fn pick_folder() -> Option<PathBuf> {
+    None
+}
 async fn select(State(app): State<Shared>) -> Result<Json<usize>, Code> {
     if !cfg!(windows) {
         return Err(Code::NOT_IMPLEMENTED);
     }
     let _task = begin(&app)?;
-    let output = tokio::task::spawn_blocking(|| {
-        std::process::Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-STA",
-                "-Command",
-                r#"
-[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
-Add-Type -AssemblyName System.Windows.Forms
-$d=New-Object Windows.Forms.FolderBrowserDialog
-$d.Description='Approve a local Java project for read-only analysis by CodeAtlas'
-$d.ShowNewFolderButton=$false
-$w=New-Object Windows.Forms.Form
-$w.TopMost=$true
-if($d.ShowDialog($w) -eq 'OK'){[Console]::Write($d.SelectedPath)}
-"#,
-            ])
-            .output()
-    })
-    .await
-    .map_err(|_| Code::INTERNAL_SERVER_ERROR)?
-    .map_err(|_| Code::INTERNAL_SERVER_ERROR)?;
-    let path = String::from_utf8(output.stdout).map_err(|_| Code::BAD_REQUEST)?;
-    if path.is_empty() {
-        return Err(Code::CONFLICT);
-    }
-    let p = PathBuf::from(&path);
+    let p = tokio::task::spawn_blocking(pick_folder)
+        .await
+        .map_err(|_| Code::INTERNAL_SERVER_ERROR)?
+        .ok_or(Code::CONFLICT)?;
+    let path = p.to_string_lossy();
     if path.starts_with(r"\\") || p.parent().is_none() || p.is_symlink() || !p.is_dir() {
         return Err(Code::BAD_REQUEST);
     }
