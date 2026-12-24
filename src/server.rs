@@ -126,7 +126,7 @@ fn run(job: Job, path: PathBuf) -> Result<Json<Value>, Code> {
         .filter(|c| c.len() > 1)
         .collect();
     Ok(Json(
-        json!({"files":units,"warnings":warnings,"graph":g,"cycles":cycles,"ms":start.elapsed().as_secs_f64()*1000.}),
+        json!({"summary":codeatlas::metrics::summarize(&units,&g),"files":units,"warnings":warnings,"graph":g,"cycles":cycles,"ms":start.elapsed().as_secs_f64()*1000.}),
     ))
 }
 pub async fn serve(root: PathBuf, port: u16, approved: Option<PathBuf>) -> std::io::Result<()> {

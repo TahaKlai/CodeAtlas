@@ -100,7 +100,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if matches!(a.format, Some(Format::Json))
         || matches!(a.command, Command::Export) && a.format.is_none()
     {
-        let report = serde_json::json!({"schema":1,"files":units,"warnings":warnings,"graph":g,"cycles":cycles,"dependency_first_sccs":groups,"weak_components":components(&g),"traversal":{"from":a.from,"reverse":reverse,"steps":steps},"metrics":{"files":units.len(),"classes":classes,"types":types.len(),"methods":methods,"dependencies":pairs}});
+        let report = serde_json::json!({"schema":1,"summary":codeatlas::metrics::summarize(&units,&g),"files":units,"warnings":warnings,"graph":g,"cycles":cycles,"dependency_first_sccs":groups,"weak_components":components(&g),"traversal":{"from":a.from,"reverse":reverse,"steps":steps},"metrics":{"files":units.len(),"classes":classes,"types":types.len(),"methods":methods,"dependencies":pairs}});
         serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
         println!();
         return Ok(());

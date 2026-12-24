@@ -24,6 +24,13 @@ pub struct Item {
     pub name: String,
     pub at: Site,
     pub annotations: Vec<String>,
+    pub visibility: String,
+    pub is_static: bool,
+    pub is_abstract: bool,
+    pub parameters: Vec<String>,
+    pub type_name: Option<String>,
+    pub complexity: Option<usize>,
+    pub nesting: usize,
 }
 #[derive(Serialize, Debug)]
 pub struct Reference {
@@ -43,6 +50,9 @@ pub struct Type {
 pub struct Unit {
     pub path: String,
     pub package: String,
+    pub physical_lines: usize,
+    pub source_lines: usize,
+    pub comment_lines: usize,
     pub package_site: Option<Site>,
     pub imports: Vec<Reference>,
     pub types: Vec<Type>,
@@ -61,6 +71,32 @@ fn raw<'a>(n: Node, s: &'a str) -> &'a str {
 fn name<'a>(n: Node, s: &'a str) -> &'a str {
     n.child_by_field_name("name").map_or("", |x| raw(x, s))
 }
+fn decisions(body: Node) -> (usize, usize) {
+    let (mut complexity, mut nesting) = (1, 0);
+    let mut stack = vec![(body, 0)];
+    while let Some((n, d)) = stack.pop() {
+        if declaration(n) || matches!(n.kind(), "class_body" | "lambda_expression") {
+            continue;
+        }
+        let control = matches!(
+            n.kind(),
+            "if_statement"
+                | "for_statement"
+                | "enhanced_for_statement"
+                | "while_statement"
+                | "do_statement"
+                | "catch_clause"
+                | "ternary_expression"
+        );
+        if control || matches!(n.kind(), "&&" | "||" | "case") {
+            complexity += 1
+        }
+        let level = d + usize::from(control || n.kind() == "switch_expression");
+        nesting = nesting.max(level);
+        stack.extend(n.children(&mut n.walk()).map(|child| (child, level)));
+    }
+    (complexity, nesting)
+}
 fn item(n: Node, id: &str, s: &str) -> Item {
     let annotations = children(n)
         .into_iter()
@@ -69,7 +105,58 @@ fn item(n: Node, id: &str, s: &str) -> Item {
         .filter(|x| x.kind().ends_with("annotation"))
         .map(|x| name(x, s).into())
         .collect();
+    let mods: Vec<_> = children(n)
+        .into_iter()
+        .filter(|c| c.kind() == "modifiers")
+        .flat_map(|m| {
+            m.children(&mut m.walk())
+                .map(|x| x.kind())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let signature = n.child_by_field_name("parameters");
+    let body = signature
+        .and_then(|_| n.child_by_field_name("body"))
+        .map(decisions);
+    let parameters = signature
+        .into_iter()
+        .flat_map(children)
+        .filter(|x| matches!(x.kind(), "formal_parameter" | "spread_parameter"))
+        .map(|x| {
+            let ty = x
+                .child_by_field_name("type")
+                .or_else(|| children(x).into_iter().find(|c| c.kind() != "modifiers"));
+            format!(
+                "{}{}",
+                ty.map_or("?", |t| raw(t, s)),
+                if x.kind() == "spread_parameter" {
+                    "..."
+                } else {
+                    ""
+                }
+            )
+        })
+        .collect();
     Item {
+        visibility: if mods.contains(&"public")
+            || n.parent().is_some_and(|x| x.kind() == "interface_body")
+                && !mods.contains(&"private")
+        {
+            "+"
+        } else if mods.contains(&"private") {
+            "-"
+        } else if mods.contains(&"protected") {
+            "#"
+        } else {
+            "~"
+        }
+        .into(),
+        is_static: mods.contains(&"static"),
+        is_abstract: mods.contains(&"abstract") || n.kind() == "interface_declaration",
+        type_name: n.child_by_field_name("type").map(|x| raw(x, s).into()),
+        complexity: body.map(|v| v.0),
+        nesting: body.map_or(0, |v| v.1),
+        parameters,
         kind: n.kind().trim_end_matches("_declaration").into(),
         name: id.into(),
         at: site(n),
@@ -123,6 +210,14 @@ fn extract(n: Node, prefix: &str, s: &str, u: &mut Unit) {
     };
     for c in children(n) {
         match c.kind() {
+            "formal_parameters" if n.kind() == "record_declaration" => {
+                for part in children(c) {
+                    if part.kind() == "formal_parameter" {
+                        t.members.push(item(part, name(part, s), s));
+                        refs(part, "record_component", s, &mut t.references)
+                    }
+                }
+            }
             "type_parameters" => {
                 for p in children(c) {
                     if let Some(x) = children(p)
@@ -199,17 +294,29 @@ pub fn parse(path: String, s: &str) -> Unit {
         path,
         ..Default::default()
     };
+    u.physical_lines = s.lines().count();
+    let mut lines = vec![0u8; u.physical_lines];
     let mut stack = vec![(tree.root_node(), 0)];
     while let Some((n, depth)) = stack.pop() {
         if depth > 128 {
             u.depth_limit = Some(site(n));
             return u;
         }
+        if n.child_count() == 0 && !n.is_missing() && !n.byte_range().is_empty() {
+            let flag = if n.kind().ends_with("comment") { 2 } else { 1 };
+            let end =
+                (n.end_position().row + usize::from(n.end_position().column > 0)).min(lines.len());
+            for line in &mut lines[n.start_position().row.min(end)..end] {
+                *line |= flag
+            }
+        }
         if n.is_error() || n.is_missing() {
             u.errors.push(site(n))
         }
         stack.extend(n.children(&mut n.walk()).map(|x| (x, depth + 1)))
     }
+    u.source_lines = lines.iter().filter(|v| **v & 1 != 0).count();
+    u.comment_lines = lines.iter().filter(|v| **v & 2 != 0).count();
     for n in children(tree.root_node()) {
         match n.kind() {
             "package_declaration" => {

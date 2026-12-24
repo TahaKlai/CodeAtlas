@@ -37,6 +37,12 @@ pub fn build(units: &[Unit]) -> Graph<'_> {
             for r in &t.references {
                 let n = r.name.as_str();
                 let local = qualify(&u.package, n);
+                let nested = std::iter::successors(Some(t.id.as_str()), |id| {
+                    id.rsplit_once('.').map(|v| v.0)
+                })
+                .take_while(|scope| scope.len() > u.package.len())
+                .map(|scope| qualify(scope, n))
+                .find(|id| counts.contains_key(id.as_str()));
                 let explicit: BTreeSet<_> = u
                     .imports
                     .iter()
@@ -53,6 +59,8 @@ pub fn build(units: &[Unit]) -> Graph<'_> {
                     .collect();
                 let (target, mut status) = if t.parameters.contains(&r.name) {
                     (n.into(), "unresolved")
+                } else if let Some(id) = nested {
+                    (id, "resolved")
                 } else if explicit.len() > 1 {
                     (n.into(), "ambiguous")
                 } else if let Some(id) = explicit.first() {
