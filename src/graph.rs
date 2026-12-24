@@ -57,7 +57,9 @@ pub fn build(units: &[Unit]) -> Graph<'_> {
                     .map(|p| qualify(p, n))
                     .filter(|id| counts.contains_key(id.as_str()))
                     .collect();
-                let (target, mut status) = if t.parameters.contains(&r.name) {
+                let (target, mut status) = if r.kind == "http" {
+                    (n.into(), "inferred")
+                } else if t.parameters.contains(&r.name) {
                     (n.into(), "unresolved")
                 } else if let Some(id) = nested {
                     (id, "resolved")

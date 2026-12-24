@@ -30,7 +30,7 @@ async fn projects(State(app): State<Shared>) -> Json<Value> {
 #[cfg(windows)]
 fn pick_folder() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Select a Java project for read-only analysis in CodeAtlas")
+        .set_title("Select a Java or TypeScript project for read-only analysis in CodeAtlas")
         .pick_folder()
 }
 #[cfg(not(windows))]
@@ -120,9 +120,13 @@ fn run(job: Job, path: PathBuf) -> Result<Json<Value>, Code> {
 pub async fn serve(root: PathBuf, port: u16, approved: Option<PathBuf>) -> std::io::Result<()> {
     let app = Arc::new(App::default());
     app.roots.lock().unwrap().extend(
-        [root, PathBuf::from("examples/java-project")]
-            .into_iter()
-            .chain(approved),
+        [
+            root,
+            PathBuf::from("examples/java-project"),
+            PathBuf::from("examples/Dispatch"),
+        ]
+        .into_iter()
+        .chain(approved),
     );
     let host = format!("127.0.0.1:{port}");
     let origin = format!("http://{host}");

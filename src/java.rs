@@ -8,7 +8,7 @@ pub struct Site {
     pub end_line: usize,
     pub end_column: usize,
 }
-fn site(n: Node) -> Site {
+pub(crate) fn site(n: Node) -> Site {
     let a = n.start_position();
     let b = n.end_position();
     Site {
@@ -40,6 +40,7 @@ pub struct Reference {
 }
 #[derive(Serialize, Debug)]
 pub struct Type {
+    pub endpoints: Vec<crate::http::Endpoint>,
     pub id: String,
     pub declaration: Item,
     pub members: Vec<Item>,
@@ -60,15 +61,15 @@ pub struct Unit {
     pub depth_limit: Option<Site>,
 }
 
-fn children(n: Node) -> Vec<Node> {
+pub(crate) fn children(n: Node) -> Vec<Node> {
     n.named_children(&mut n.walk())
         .filter(|x| !x.kind().ends_with("comment"))
         .collect()
 }
-fn raw<'a>(n: Node, s: &'a str) -> &'a str {
+pub(crate) fn raw<'a>(n: Node, s: &'a str) -> &'a str {
     &s[n.byte_range()]
 }
-fn name<'a>(n: Node, s: &'a str) -> &'a str {
+pub(crate) fn name<'a>(n: Node, s: &'a str) -> &'a str {
     n.child_by_field_name("name").map_or("", |x| raw(x, s))
 }
 fn decisions(body: Node) -> (usize, usize) {
@@ -202,6 +203,7 @@ fn extract(n: Node, prefix: &str, s: &str, u: &mut Unit) {
         .trim_start_matches('.')
         .to_string();
     let mut t = Type {
+        endpoints: vec![],
         id: id.clone(),
         declaration: item(n, name(n, s), s),
         members: vec![],
@@ -241,6 +243,9 @@ fn extract(n: Node, prefix: &str, s: &str, u: &mut Unit) {
         {
             members.extend(children(*extra))
         }
+        let prefix = crate::http::mapping(n, s)
+            .map(|e| e.path)
+            .unwrap_or(Some(String::new()));
         for m in members {
             if declaration(m) {
                 extract(m, &id, s, u);
@@ -259,6 +264,13 @@ fn extract(n: Node, prefix: &str, s: &str, u: &mut Unit) {
                     }
                 }
                 "method_declaration" | "constructor_declaration" => {
+                    if let Some(mut ep) = crate::http::mapping(m, s) {
+                        ep.path = prefix
+                            .as_ref()
+                            .zip(ep.path.as_ref())
+                            .map(|(a, b)| crate::http::normalize(&format!("{a}/{b}")));
+                        t.endpoints.push(ep)
+                    }
                     t.members.push(item(m, name(m, s), s));
                     if let Some(x) = m.child_by_field_name("type") {
                         refs(x, "return", s, &mut t.references)
@@ -285,9 +297,14 @@ fn extract(n: Node, prefix: &str, s: &str, u: &mut Unit) {
     u.types.push(t)
 }
 pub fn parse(path: String, s: &str) -> Unit {
+    let ts = path.ends_with(".ts");
     let mut parser = Parser::new();
     parser
-        .set_language(&tree_sitter_java::LANGUAGE.into())
+        .set_language(&if ts {
+            tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()
+        } else {
+            tree_sitter_java::LANGUAGE.into()
+        })
         .expect("Java grammar ABI");
     let tree = parser.parse(s, None).expect("uncancelled parse");
     let mut u = Unit {
@@ -317,6 +334,10 @@ pub fn parse(path: String, s: &str) -> Unit {
     }
     u.source_lines = lines.iter().filter(|v| **v & 1 != 0).count();
     u.comment_lines = lines.iter().filter(|v| **v & 2 != 0).count();
+    if ts {
+        crate::typescript::extract(tree.root_node(), s, &mut u);
+        return u;
+    }
     for n in children(tree.root_node()) {
         match n.kind() {
             "package_declaration" => {

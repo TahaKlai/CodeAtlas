@@ -1,4 +1,6 @@
+pub mod http;
 pub mod java;
+mod typescript;
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
 use java::Unit;
@@ -107,7 +109,11 @@ pub fn scan_controlled(
         }
         let p = e.path().strip_prefix(&root)?;
         let id = p.to_string_lossy().replace('\\', "/");
-        if id.ends_with(".java") && (include.is_empty() || yes.is_match(&id)) && !no.is_match(&id) {
+        if (id.ends_with(".java")
+            || (id.ends_with(".ts") && !id.ends_with(".d.ts") && !id.ends_with(".generated.ts")))
+            && (include.is_empty() || yes.is_match(&id))
+            && !no.is_match(&id)
+        {
             paths.push((id, e.into_path()))
         }
     }
@@ -156,6 +162,7 @@ pub fn scan_controlled(
             Err(err) => warnings.push(err),
         }
     }
+    http::link(&mut units);
     Ok((units, warnings))
 }
 pub mod graph;
