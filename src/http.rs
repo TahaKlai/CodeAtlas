@@ -1,7 +1,7 @@
 use crate::java::{Reference, Site, Unit, children, name, raw, site};
 use serde::Serialize;
 use tree_sitter::Node;
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Endpoint {
     pub method: String,
     pub path: Option<String>,

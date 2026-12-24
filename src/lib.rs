@@ -62,7 +62,11 @@ pub fn scan(
 }
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 #[derive(Default)]
+pub struct Cache(std::sync::Mutex<std::collections::HashMap<String, (blake3::Hash, Unit)>>);
+#[derive(Default)]
 pub struct Progress {
+    pub cache: Option<std::sync::Arc<Cache>>,
+    pub reused: AtomicUsize,
     pub total: AtomicUsize,
     pub done: AtomicUsize,
     pub stop: AtomicBool,
@@ -120,6 +124,14 @@ pub fn scan_controlled(
     paths.sort();
     p.total.store(paths.len(), Relaxed);
     let progress = p;
+    // Cache the unlinked IR. Relative path plus bytes determines parsing;
+    // resolution and endpoint matching must run even on cache hits.
+    let previous = progress
+        .cache
+        .as_ref()
+        .map(|cache| std::mem::take(&mut *cache.0.lock().unwrap()));
+    let next = Cache::default();
+    let bytes = AtomicUsize::new(0);
     let read = |(id, p): (String, std::path::PathBuf)| -> Result<Unit, String> {
         if progress.stop.load(Relaxed) {
             return Err("cancelled".into());
@@ -138,7 +150,24 @@ pub fn scan_controlled(
             String::from_utf8(buf).map_err(io::Error::other)
         };
         let s = load().map_err(|err| format!("{id}: {err}"))?;
-        let unit = java::parse(id, &s);
+        let unit = if let Some(old) = &previous {
+            let digest = blake3::hash(s.as_bytes());
+            let unit = if let Some((_, unit)) = old.get(&id).filter(|(hash, _)| hash == &digest) {
+                progress.reused.fetch_add(1, Relaxed);
+                unit.clone()
+            } else {
+                java::parse(id, &s)
+            };
+            if bytes.fetch_add(s.len().max(1024), Relaxed) + s.len().max(1024) <= 32 * 1024 * 1024 {
+                next.0
+                    .lock()
+                    .unwrap()
+                    .insert(unit.path.clone(), (digest, unit.clone()));
+            }
+            unit
+        } else {
+            java::parse(id, &s)
+        };
         progress.done.fetch_add(1, Relaxed);
         Ok(unit)
     };
@@ -161,6 +190,9 @@ pub fn scan_controlled(
             }
             Err(err) => warnings.push(err),
         }
+    }
+    if let Some(cache) = &progress.cache {
+        *cache.0.lock().unwrap() = next.0.into_inner().unwrap()
     }
     http::link(&mut units);
     Ok((units, warnings))

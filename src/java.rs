@@ -1,7 +1,7 @@
 use serde::Serialize;
 use tree_sitter::{Node, Parser};
 
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Debug)]
 pub struct Site {
     pub line: usize,
     pub column: usize,
@@ -18,7 +18,7 @@ pub(crate) fn site(n: Node) -> Site {
         end_column: b.column + 1,
     }
 }
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Debug)]
 pub struct Item {
     pub kind: String,
     pub name: String,
@@ -32,13 +32,13 @@ pub struct Item {
     pub complexity: Option<usize>,
     pub nesting: usize,
 }
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Debug)]
 pub struct Reference {
     pub kind: String,
     pub name: String,
     pub at: Site,
 }
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Debug)]
 pub struct Type {
     pub endpoints: Vec<crate::http::Endpoint>,
     pub id: String,
@@ -47,7 +47,7 @@ pub struct Type {
     pub references: Vec<Reference>,
     pub parameters: Vec<String>,
 }
-#[derive(Serialize, Debug, Default)]
+#[derive(Clone, Serialize, Debug, Default)]
 pub struct Unit {
     pub path: String,
     pub package: String,

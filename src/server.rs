@@ -17,6 +17,7 @@ use tower_http::services::ServeDir;
 
 #[derive(Default)]
 struct App {
+    cache: Arc<codeatlas::Cache>,
     roots: Mutex<Vec<PathBuf>>,
     job: Mutex<Option<Arc<Progress>>>,
 }
@@ -68,7 +69,10 @@ fn begin(app: &Shared) -> Result<Job, Code> {
     if slot.is_some() {
         return Err(Code::TOO_MANY_REQUESTS);
     }
-    let progress = Arc::new(Progress::default());
+    let progress = Arc::new(Progress {
+        cache: Some(app.cache.clone()),
+        ..Default::default()
+    });
     *slot = Some(progress.clone());
     Ok(Job(app.clone(), progress))
 }
@@ -114,7 +118,7 @@ fn run(job: Job, path: PathBuf) -> Result<Json<Value>, Code> {
         .filter(|c| c.len() > 1)
         .collect();
     Ok(Json(
-        json!({"summary":codeatlas::metrics::summarize(&units,&g),"files":units,"warnings":warnings,"graph":g,"cycles":cycles,"ms":start.elapsed().as_secs_f64()*1000.}),
+        json!({"reused":p.reused.load(Relaxed),"summary":codeatlas::metrics::summarize(&units,&g),"files":units,"warnings":warnings,"graph":g,"cycles":cycles,"ms":start.elapsed().as_secs_f64()*1000.}),
     ))
 }
 pub async fn serve(root: PathBuf, port: u16, approved: Option<PathBuf>) -> std::io::Result<()> {
