@@ -709,3 +709,17 @@ td {
     margin-block: 11px 6px;
   }
 }
+.diagram {
+  width: 83px;
+}
+@media (max-width: 780px) {
+  .toolbar .diagram {
+    width: 66px;
+    font-size: 11px;
+    padding: 6px 1px;
+  }
+  .toolbar > svg,
+  .toolbar .divider {
+    display: none;
+  }
+}

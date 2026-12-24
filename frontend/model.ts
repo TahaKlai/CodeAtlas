@@ -142,3 +142,51 @@ export function signature(m: Member) {
     (m.type_name ? " : " + m.type_name : "")
   );
 }
+// An edge deletion can split a strongly connected component. Recalculate
+// with iterative Kosaraju so deep projects do not exhaust the browser stack.
+export function simulate(data: Data, removed: string) {
+  const links = data.links.filter((l) => l.a + "-" + l.b !== removed);
+  const out = data.nodes.map(() => [] as number[]),
+    back = data.nodes.map(() => [] as number[]);
+  for (const { a, b } of links) {
+    out[a].push(b);
+    back[b].push(a);
+  }
+  const visited = new Set<number>(),
+    order: number[] = [];
+  for (const { i } of data.nodes) {
+    const stack = [i];
+    while (stack.length) {
+      const v = stack.pop()!;
+      if (v < 0) {
+        order.push(~v);
+        continue;
+      }
+      if (visited.has(v)) continue;
+      visited.add(v);
+      stack.push(~v);
+      for (const w of out[v]) if (!visited.has(w)) stack.push(w);
+    }
+  }
+  const cycles: number[][] = [];
+  const labels = out.map(() => -1);
+  while (order.length) {
+    const root = order.pop()!;
+    if (!visited.delete(root)) continue;
+    const part = [root];
+    for (const v of part)
+      for (const w of back[v]) if (visited.delete(w)) part.push(w);
+    if (part.length > 1) {
+      for (const i of part) labels[i] = cycles.length;
+      cycles.push(part);
+    }
+  }
+  return {
+    nodes: data.nodes.map((n) => ({ ...n, cycle: labels[n.i] })),
+    links: links.map((l) => ({
+      ...l,
+      cycle: labels[l.a] >= 0 && labels[l.a] === labels[l.b],
+    })),
+    cycles,
+  };
+}

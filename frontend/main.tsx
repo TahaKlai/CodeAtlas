@@ -1,3 +1,4 @@
+import { diagram } from "./export";
 import { Quality } from "./Quality";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, useMemo, useRef } from "react";
@@ -35,7 +36,7 @@ import {
   Settings2,
   FlaskConical,
 } from "lucide-react";
-import { model, api, walk, download, type Report } from "./model";
+import { simulate, model, api, walk, download, type Report } from "./model";
 import { Graph, Badge, roles } from "./Graph";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
@@ -89,6 +90,7 @@ function App() {
     [wide, W] = useState(290);
   const search = useRef<HTMLInputElement>(null);
   function go(p: number) {
+    U("");
     G(p);
     V("All types");
     Q("");
@@ -160,6 +162,7 @@ function App() {
     n = nodes[selected],
     g = report?.graph;
   function pick(i: number) {
+    U("");
     S(i);
     O(true);
     Q("");
@@ -182,8 +185,12 @@ function App() {
       ),
     [g, selected, removed, depth],
   );
+  const simulated = useMemo(
+    () => (page === 8 && data && removed ? simulate(data, removed) : null),
+    [page, data, removed],
+  );
   const visible = useMemo(() => {
-    let list = nodes.filter(
+    let list = (simulated?.nodes ?? nodes).filter(
       (x) =>
         filter === "All types" ||
         (filter === "Cycles" ? x.cycle >= 0 : x.role === filter),
@@ -200,7 +207,7 @@ function App() {
     const ids = new Set(list.map((x) => x.i));
     return {
       nodes: list,
-      links: links.filter(
+      links: (simulated?.links ?? links).filter(
         (l) =>
           ids.has(l.a) &&
           ids.has(l.b) &&
@@ -551,9 +558,10 @@ function App() {
                         min="1"
                         max="100"
                         value={depth}
-                        onChange={(e) =>
-                          D(Math.min(100, Math.max(1, +e.target.value)))
-                        }
+                        onChange={(e) => {
+                          U("");
+                          D(Math.min(100, Math.max(1, +e.target.value)));
+                        }}
                       />
                     </>
                   ) : (
@@ -572,6 +580,25 @@ function App() {
                     </>
                   )}
                   <span className="grow" />
+                  {visible.nodes.length > 0 && (
+                    <select
+                      className="diagram"
+                      aria-label="Export diagram"
+                      value=""
+                      onChange={(e) =>
+                        diagram(e.target.value, visible).catch(() =>
+                          E("Diagram export failed"),
+                        )
+                      }
+                    >
+                      <option value="" disabled>
+                        Export
+                      </option>
+                      <option>SVG</option>
+                      <option>PNG</option>
+                      <option>Mermaid</option>
+                    </select>
+                  )}
                   <small>
                     {visible.nodes.length} of {nodes.length} types
                   </small>
@@ -656,6 +683,16 @@ function App() {
                     ) : (
                       <>
                         <h3>Potential impact</h3>
+                        <small>
+                          {
+                            new Set(
+                              [...reduced.keys()]
+                                .filter((i) => i !== selected)
+                                .map((i) => nodes[i].pkg),
+                            ).size
+                          }{" "}
+                          dependent packages
+                        </small>
                         <p>
                           {reduced.size - 1} dependents within {depth} hops
                         </p>
@@ -681,6 +718,12 @@ function App() {
                                 ))}
                             </select>
                             <p>
+                              Dependencies {links.length} →{" "}
+                              {simulated?.links.length ?? links.length}
+                              <br />
+                              Cycle groups {report.cycles.length} →{" "}
+                              {simulated?.cycles.length ?? report.cycles.length}
+                              <br />
                               Before {impact.size - 1} · After{" "}
                               {reduced.size - 1}
                             </p>
@@ -704,6 +747,7 @@ function App() {
                         ))}
                       </>
                     )}
+                    {page === 8 && <h3>Original references</h3>}
                     {[g.dependencies[selected], g.dependents[selected]].map(
                       (ids, j) => (
                         <div key={j}>

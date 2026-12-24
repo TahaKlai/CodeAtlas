@@ -108,16 +108,32 @@ try {
   assert.equal(await p.locator("aside h2").textContent(), "OrderService");
   await p.getByRole("button", { name: "Cycles", exact: true }).click();
   await count(2);
-  await p.locator(".toolbar select").selectOption("All types");
+  await p.getByLabel("Filter types").selectOption("All types");
   await p.getByText("Analyze impact").click();
   await p.getByText("3 dependents within", { exact: false }).waitFor();
   await snap("impact");
   await click("Simulator");
   await p.getByLabel("Remove dependency").selectOption({ index: 1 });
   await p.getByText("Before 3 · After 2").waitFor();
+  await p
+    .getByLabel("Remove dependency")
+    .selectOption({ label: "Remove OrderService → PaymentService" });
+  await p.getByText(/Cycle groups 1 → 0/).waitFor();
+  await click("Change Impact");
+  await p.getByText("3 dependents within", { exact: false }).waitFor();
   await click("UML Diagrams");
   await count(12);
   await snap("uml");
+  for (const format of ["SVG", "PNG", "Mermaid"]) {
+    const file = p.waitForEvent("download");
+    await p.getByLabel("Export diagram").selectOption({ label: format });
+    const buf = await readFile(await (await file).path());
+    if (format === "PNG") assert.equal(buf.toString("ascii", 1, 4), "PNG");
+    else
+      assert.ok(
+        buf.toString().includes(format === "SVG" ? "<svg" : "classDiagram"),
+      );
+  }
   await click("Switch theme");
   await click("Project Overview");
   await snap("overview");
