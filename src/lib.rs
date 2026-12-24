@@ -1,0 +1,130 @@
+pub mod java;
+use globset::{Glob, GlobSet, GlobSetBuilder};
+use ignore::WalkBuilder;
+use java::Unit;
+use rayon::prelude::*;
+use std::{
+    fs,
+    io::{self, Read},
+    path::Path,
+};
+
+fn patterns(values: &[String]) -> Result<GlobSet, globset::Error> {
+    let mut b = GlobSetBuilder::new();
+    for v in values {
+        b.add(Glob::new(v)?);
+    }
+    b.build()
+}
+fn safe(e: &ignore::DirEntry) -> bool {
+    let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+    if n.starts_with('.')
+        || ["secret", "credential", "password", "privatekey"]
+            .iter()
+            .any(|k| n.contains(k))
+    {
+        return false;
+    }
+    if matches!(
+        n.as_str(),
+        "target"
+            | "build"
+            | "out"
+            | "dist"
+            | "bin"
+            | "vendor"
+            | "node_modules"
+            | "generated"
+            | "generated-sources"
+            | "dependencies"
+    ) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if !fs::symlink_metadata(e.path()).is_ok_and(|m| m.file_attributes() & 0x400 == 0) {
+            return false;
+        }
+    }
+    !e.path_is_symlink()
+}
+pub fn scan(
+    root: &Path,
+    include: &[String],
+    exclude: &[String],
+    limit: u64,
+    serial: bool,
+) -> Result<(Vec<Unit>, Vec<String>), Box<dyn std::error::Error>> {
+    if !root.is_dir() || root.is_symlink() {
+        return Err("expected a real directory".into());
+    }
+    let root = root.canonicalize()?;
+    let yes = patterns(include)?;
+    let no = patterns(exclude)?;
+    let mut paths = vec![];
+    let mut warnings = vec![];
+    for entry in WalkBuilder::new(&root)
+        .follow_links(false)
+        .parents(false)
+        .require_git(false)
+        .ignore(false)
+        .filter_entry(|e| e.depth() == 0 || safe(e))
+        .build()
+    {
+        let e = match entry {
+            Ok(e) => e,
+            Err(err) => {
+                warnings.push(err.to_string());
+                continue;
+            }
+        };
+        if let Some(err) = e.error() {
+            warnings.push(err.to_string())
+        }
+        if !e.file_type().is_some_and(|k| k.is_file()) {
+            continue;
+        }
+        let p = e.path().strip_prefix(&root)?;
+        let id = p.to_string_lossy().replace('\\', "/");
+        if id.ends_with(".java") && (include.is_empty() || yes.is_match(&id)) && !no.is_match(&id) {
+            paths.push((id, e.into_path()))
+        }
+    }
+    paths.sort();
+    let read = |(id, p): (String, std::path::PathBuf)| -> Result<Unit, String> {
+        let load = || -> io::Result<String> {
+            if !p.canonicalize()?.starts_with(&root) || p.is_symlink() {
+                return Err(io::Error::other("unsafe path"));
+            }
+            let mut buf = vec![];
+            fs::File::open(p)?
+                .take(limit.saturating_add(1))
+                .read_to_end(&mut buf)?;
+            if buf.len() as u64 > limit {
+                return Err(io::Error::other("size limit exceeded"));
+            }
+            String::from_utf8(buf).map_err(io::Error::other)
+        };
+        let s = load().map_err(|err| format!("{id}: {err}"))?;
+        Ok(java::parse(id, &s))
+    };
+    let results: Vec<_> = if serial {
+        paths.into_iter().map(read).collect()
+    } else {
+        paths.into_par_iter().map(read).collect()
+    };
+    let mut units = vec![];
+    for r in results {
+        match r {
+            Ok(u) => {
+                if !u.errors.is_empty() {
+                    warnings.push(format!("{}: syntax errors, partial results", u.path))
+                }
+                units.push(u)
+            }
+            Err(err) => warnings.push(err),
+        }
+    }
+    Ok((units, warnings))
+}

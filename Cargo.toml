@@ -1,0 +1,20 @@
+[package]
+name = "codeatlas"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+globset = "0.4"
+ignore = "0.4"
+rayon = "1"
+tree-sitter = "0.25"
+tree-sitter-java = "0.23"
+serde = {version="1",features=["derive"]}
+serde_json = "1"
+clap = {version="4",features=["derive"]}
+
+[profile.dev]
+debug = 0
+incremental = false
+[profile.bench]
+opt-level = 2

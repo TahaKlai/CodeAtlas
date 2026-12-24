@@ -1,0 +1,15 @@
+/target/
+/reports/
+/private/
+/bench-data/
+.env*
+*.pem
+*.key
+*.sqlite*
+*.log
+.idea/
+.vscode/
+node_modules/
+dist/
+.DS_Store
+Thumbs.db
