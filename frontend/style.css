@@ -679,3 +679,33 @@ strong {
     --muted: #333;
   }
 }
+.rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 500px;
+  margin: 10px 0;
+}
+.rule input {
+  padding: 6px;
+  background: var(--tile);
+  width: 75px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+}
+th,
+td {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-height: 790px) {
+  nav button {
+    padding-block: 7px;
+  }
+  nav label {
+    margin-block: 11px 6px;
+  }
+}

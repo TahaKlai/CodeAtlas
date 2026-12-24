@@ -3,6 +3,13 @@ export type Member = {
   name: string;
   at: { line: number; end_line: number };
   annotations: string[];
+  visibility: string;
+  parameters: string[];
+  type_name: string | null;
+  is_static: boolean;
+  is_abstract: boolean;
+  complexity: number | null;
+  nesting: number;
 };
 export type Type = { id: string; declaration: Member; members: Member[] };
 export type Edge = {
@@ -10,7 +17,7 @@ export type Edge = {
   target: string;
   path: string;
   status: string;
-  evidence: Member;
+  evidence: Pick<Member, "kind" | "at" | "name">;
 };
 export type Report = {
   files: { path: string; package: string; types: Type[] }[];
@@ -23,6 +30,24 @@ export type Report = {
   };
   cycles: number[][];
   ms: number;
+  summary: {
+    physical: number;
+    source: number;
+    comments: number;
+    density: number | null;
+    cycles: string[][];
+    packages: Record<
+      string,
+      {
+        outgoing: string[];
+        incoming: string[];
+        types: number;
+        instability: number | null;
+        abstractness: number;
+        distance: number | null;
+      }
+    >;
+  };
   warnings: string[];
 };
 export function walk(adj: number[][], root: number, max = Infinity) {
@@ -105,4 +130,15 @@ export function download(
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+export function signature(m: Member) {
+  return (
+    m.visibility +
+    " " +
+    m.name +
+    (["field", "constant", "formal_parameter"].includes(m.kind)
+      ? ""
+      : "(" + m.parameters.join(", ") + ")") +
+    (m.type_name ? " : " + m.type_name : "")
+  );
 }

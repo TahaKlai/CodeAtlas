@@ -121,6 +121,16 @@ try {
   await click("Switch theme");
   await click("Project Overview");
   await snap("overview");
+  await click("Code Quality");
+  await p.getByText("129", { exact: true }).waitFor();
+  await p.getByText("Review warnings · 2").waitFor();
+  await click("Architecture Rules");
+  await p.getByLabel("Flag type cycles").uncheck();
+  await p.getByText("Review warnings · 0").waitFor();
+  await p.getByLabel("Parameters").fill("2");
+  await p.getByText("Review warnings · 1").waitFor();
+  await click("Code Quality");
+  await p.getByText("Review warnings · 1").waitFor();
   await click("Reports");
   await p.getByText("Print / Save PDF").waitFor();
   const file = p.waitForEvent("download");

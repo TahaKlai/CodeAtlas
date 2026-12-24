@@ -1,3 +1,4 @@
+import { signature } from "./model";
 import { useState, useRef, useMemo } from "react";
 import { graphlib, layout } from "@dagrejs/dagre";
 import {
@@ -315,8 +316,15 @@ export function Graph({
                     fontSize="13"
                     fill="var(--text)"
                   >
-                    {m.name.slice(0, 24)}
-                    {m.kind !== "field" ? "()" : ""}
+                    <title>{signature(m)}</title>
+                    <tspan
+                      textDecoration={m.is_static ? "underline" : undefined}
+                      fontStyle={m.is_abstract ? "italic" : undefined}
+                    >
+                      {signature(m).length > 26
+                        ? signature(m).slice(0, 25) + "…"
+                        : signature(m)}
+                    </tspan>
                   </text>
                 ))}
             </g>

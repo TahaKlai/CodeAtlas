@@ -1,6 +1,9 @@
+import { Quality } from "./Quality";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, useMemo, useRef } from "react";
 import {
+  Gauge,
+  Scale,
   Search,
   PanelLeft,
   FolderOpen,
@@ -47,6 +50,8 @@ const pages = [
   "Settings",
   "Simulator",
   "Research",
+  "Code Quality",
+  "Architecture Rules",
 ];
 const icons = [
   FolderOpen,
@@ -59,6 +64,8 @@ const icons = [
   Settings2,
   SlidersHorizontal,
   FlaskConical,
+  Gauge,
+  Scale,
 ];
 function App() {
   const [report, R] = useState<Report>(),
@@ -213,6 +220,12 @@ function App() {
     .slice(0, 10);
   const stats = [
     ["Source files", report?.files.length],
+    ["Source lines", report?.summary.source],
+    ["Classes", nodes.filter((t) => t.declaration.kind === "class").length],
+    [
+      "Interfaces",
+      nodes.filter((t) => t.declaration.kind === "interface").length,
+    ],
     ["Types", nodes.length],
     [
       "Methods",
@@ -280,7 +293,7 @@ function App() {
         </button>
       </header>
       <nav>
-        {[0, 1, 2, 3, 4, 5, 8, 9, 6, 7].map((i) => {
+        {[0, 1, 2, 3, 4, 5, 8, 10, 11, 9, 6, 7].map((i) => {
           const Icon = icons[i];
           return (
             <div key={i} className={"nav" + i}>
@@ -478,6 +491,14 @@ function App() {
               </p>
             ))}
           </section>
+        ) : (page === 10 || page === 11) && data ? (
+          <Quality
+            key={project}
+            r={report}
+            data={data}
+            configure={page === 11}
+            focus={focus}
+          />
         ) : page === 3 ? (
           <section>
             <h2>Reference evidence</h2>
