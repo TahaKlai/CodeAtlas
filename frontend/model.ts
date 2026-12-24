@@ -1,0 +1,108 @@
+export type Member = {
+  kind: string;
+  name: string;
+  at: { line: number; end_line: number };
+  annotations: string[];
+};
+export type Type = { id: string; declaration: Member; members: Member[] };
+export type Edge = {
+  from: string;
+  target: string;
+  path: string;
+  status: string;
+  evidence: Member;
+};
+export type Report = {
+  files: { path: string; package: string; types: Type[] }[];
+  graph: {
+    nodes: string[];
+    dependencies: number[][];
+    dependents: number[][];
+    edges: Edge[];
+    duplicates: string[];
+  };
+  cycles: number[][];
+  ms: number;
+  warnings: string[];
+};
+export function walk(adj: number[][], root: number, max = Infinity) {
+  const seen = new Map<number, { depth: number; via: number }>([
+    [root, { depth: 0, via: root }],
+  ]);
+  for (const [v, { depth }] of seen)
+    if (depth < max)
+      for (const w of adj[v] ?? [])
+        if (!seen.has(w)) seen.set(w, { depth: depth + 1, via: v });
+  return seen;
+}
+export function model(r: Report) {
+  const g = r.graph;
+  const types = new Map(
+    r.files.flatMap((f) =>
+      f.types.map(
+        (t) => [t.id, { ...t, path: f.path, pkg: f.package }] as const,
+      ),
+    ),
+  );
+  const nodes = g.nodes.map((id, i) => {
+    const t = types.get(id)!;
+    const role =
+      ["Controller", "Service", "Repository", "Entity"].find(
+        (k) =>
+          t.declaration.annotations.some((a) => a.endsWith(k)) ||
+          t.declaration.name.endsWith(k),
+      ) ?? (t.declaration.kind === "interface" ? "Interface" : "Type");
+    return {
+      ...t,
+      i,
+      name: t.declaration.name,
+      role,
+      cycle: r.cycles.findIndex((c) => c.includes(i)),
+    };
+  });
+  const ids = new Map(g.nodes.map((n, i) => [n, i]));
+  const evidence = new Map<string, Edge[]>();
+  for (const e of g.edges)
+    if (["resolved", "inferred"].includes(e.status)) {
+      const k = ids.get(e.from) + "-" + ids.get(e.target);
+      if (!evidence.has(k)) evidence.set(k, []);
+      evidence.get(k)!.push(e);
+    }
+  const links = g.dependencies.flatMap((targets, a) =>
+    targets.map((b) => ({
+      a,
+      b,
+      rows: evidence.get(a + "-" + b)!,
+      cycle: nodes[a].cycle >= 0 && nodes[a].cycle === nodes[b].cycle,
+    })),
+  );
+  return { nodes, links };
+}
+export type Data = ReturnType<typeof model>;
+export type NodeInfo = Data["nodes"][number];
+export async function api(path: string, post = false) {
+  const res = await fetch("/api/" + path, {
+    method: post ? "POST" : "GET",
+    headers: { "X-CodeAtlas": "local" },
+  });
+  if (!res.ok)
+    throw Error(
+      res.status === 409
+        ? "Selection or scan cancelled"
+        : res.status === 429
+          ? "An analysis is already running"
+          : "Cannot open this project. Check the directory and try again.",
+    );
+  return res.status === 204 || path === "cancel" ? null : res.json();
+}
+export function download(
+  text: string,
+  name: string,
+  mime = "application/json",
+) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
