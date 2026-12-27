@@ -4,7 +4,7 @@
 flowchart LR
   Root[Authorized directory] --> Walk[Ignore-aware discovery]
   Walk --> Workers[Rayon or sequential reader]
-  Workers --> Java[Tree-sitter Java]
+  Workers --> Java[Tree-sitter Java and TypeScript]
   Java --> IR[Owned units and sites]
   IR --> Index[Type index]
   Index --> Graph[Forward and reverse adjacency]
@@ -13,6 +13,9 @@ flowchart LR
   IR --> Report[Serde JSON or terminal]
   SCC --> Report
   BFS --> Report
+  Report --> Axum[Axum loopback API]
+  Axum --> UI[React and SVG]
+  UI --> Sim[In-memory simulation]
 ```
 
 ## Boundaries and ownership
@@ -39,4 +42,16 @@ Let V denote unique types, E distinct internal pairs, R reference sites, I maxim
 
 ## Safety model
 
-Use a stable local checkout you are authorized to inspect. Discovery stays under the selected directory, disables parent ignore discovery, honors in-tree .gitignore rules, filters hidden paths and common outputs, skips linked entries and checks canonical containment. Names containing secret, password, credential or privatekey are skipped. Only .java files are considered. The reader consumes at most the configured byte limit plus one sentinel byte. ASTs deeper than 128 are skipped after parsing. These are defensive filters, not a sandbox against concurrent filesystem substitution or secret detection inside arbitrary Java. Reports contain names and paths. Keep them private. No Git, build tool, Java process or network service is invoked by analysis.
+Use a stable local checkout you are authorized to inspect. Discovery stays under the selected directory, disables parent ignore discovery, honors in-tree .gitignore rules, filters hidden paths and common outputs, skips linked entries and checks canonical containment. Names containing secret, password, credential or privatekey are skipped. The scanner accepts .java and .ts, excluding .d.ts and .generated.ts. The reader consumes at most the configured byte limit plus one sentinel byte. ASTs deeper than 128 are skipped after parsing. These are defensive filters, not a sandbox against concurrent filesystem substitution or secret detection inside arbitrary Java. Reports contain names and paths. Keep them private. Working-tree analysis invokes no build tools or repository code. Git Evolution separately reads committed trees via libgit2. The local Axum service is optional for CLI analysis.
+
+## Browser and history boundaries
+
+The Axum binary serves frontend/dist. Tokio dispatches a single admitted scan or history operation to blocking workers. Rayon parallelizes eligible files. A native Windows dialog registers directories with server-local numeric IDs. See [the API contract](docs/API.md).
+
+The Tree-sitter TypeScript adapter uses the common Unit representation. It assigns each file a ts: module ID and recognizes simple relative named imports. HTTP linking runs after both adapters finish. One candidate produces an inferred edge. Multiple matching declarations stay in endpoint evidence. Named roles are display heuristics.
+
+Only pre-link units enter the in-memory cache. A matching relative path and BLAKE3 digest permits reuse. Every scan repeats discovery, byte limits, hashing, linking and graph analysis. The cache replaces its previous set on each scan with a 32 MiB input budget charging at least 1 KiB per file. This budget does not cap total process memory.
+
+The React client lays out layered views and uses Dagre for general graphs. Browser impact walks the reverse adjacency supplied by Rust. Simulation drops a pair on a copy and recomputes components with iterative Kosaraju. Neither report data nor files are patched.
+
+History requests read first-parent commit IDs and tree blobs without a checkout. A separate snapshot summary is returned for each selection. No file data is served by an arbitrary path route.

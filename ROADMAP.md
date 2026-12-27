@@ -1,12 +1,16 @@
 # Roadmap
 
-1. **Java extraction** — shipped initial CLI. Next add signature-level annotation spans, record components and scope tests.
-2. **Dependency analysis** — shipped type graph and traversals. Next add Java module descriptors, package aggregation, scoped generics and conservative call resolution with fixtures.
-3. **Quality** — define and test LOC, complexity, coupling, inheritance, cohesion and duplication before enabling configurable findings.
-4. **Impact** — extend type BFS to file and module selection, snapshot comparison and simulated edge removal.
-5. **Languages** — extract adapters for TypeScript, JavaScript, Rust, Python and Go. Test Spring and Angular evidence separately.
-6. **Visualization** — localhost Axum/Tokio API, SQLite snapshots and React/TypeScript graph explorer. Add accessible navigation, class diagrams, impact highlighting and browser tests.
-7. **Rules and history** — evidence-backed CI policies and read-only Git snapshots without checkout or hooks.
-8. **Research** — extend the baseline with incremental invalidation, memory tracking, realistic ground truth and independent replication.
+The [v0.1.0 release](https://github.com/TahaKlai/CodeAtlas/releases/tag/v0.1.0) covers the browser MVP and selected capabilities from each later milestone. See [status](PROJECT_STATUS.md) and [current limitations](docs/ANALYSIS_LIMITATIONS.md).
 
-Before a stable release, review private-path handling, freeze the CLI schema, test installation from packaged binaries on Linux and Windows, verify checksums and document supported inputs.
+| Area | Available | Next verification target |
+|---|---|---|
+| Explorer | Native Windows folder selection, graph layout, inspector, search, filters, zoom, drag, full screen | Large-project package-first navigation, minimap, keyboard and contrast audit |
+| Analysis | Java and TypeScript adapters, source evidence, package metrics, complexity and warnings | Scope-aware generics, call resolution, cohesion, inheritance and token-verified duplication |
+| Impact | Reverse BFS, depth limit, simulated pair removal, updated SCCs | Multi-selection, confidence and direction filters, virtual moves and additions |
+| Diagrams and reports | Signature preview, JSON, HTML, CSV, print, SVG, PNG and Mermaid | Full UML relationship notation, paginated print layout and report diagrams |
+| Full stack | Relative TypeScript named imports and inferred Angular/Spring paths under a shared root | Multiple independent roots, route prefixes, alias and framework fixture suites |
+| Evolution | Bounded first-parent snapshot comparison | File churn, module timelines and cancellation during all stages |
+| Research | Parallel scan, incremental refresh and reverse traversal timings | Independent labeling for precision, recall and F1, peak memory and rendering studies |
+| Distribution | Tested x64 Windows and Linux archives | Signing, reproducible packaging and additional platform verification |
+
+Expand language coverage only after validating richer Java and TypeScript semantics. Keep analysis local and read-only throughout.
