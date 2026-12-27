@@ -121,6 +121,30 @@ fn run(job: Job, path: PathBuf) -> Result<Json<Value>, Code> {
         json!({"reused":p.reused.load(Relaxed),"summary":codeatlas::metrics::summarize(&units,&g),"files":units,"warnings":warnings,"graph":g,"cycles":cycles,"ms":start.elapsed().as_secs_f64()*1000.}),
     ))
 }
+async fn history(
+    State(app): State<Shared>,
+    Path((id, rev)): Path<(usize, String)>,
+) -> Result<Json<Value>, Code> {
+    let path = app
+        .roots
+        .lock()
+        .unwrap()
+        .get(id)
+        .cloned()
+        .ok_or(Code::NOT_FOUND)?;
+    let job = begin(&app)?;
+    tokio::task::spawn_blocking(move || {
+        let _guard = &job;
+        if rev == "list" {
+            codeatlas::history::revisions(&path).map(|r| Json(json!(r)))
+        } else {
+            codeatlas::history::snapshot(&path, &rev, &job.1).map(|r| Json(json!(r)))
+        }
+        .map_err(|_| Code::UNPROCESSABLE_ENTITY)
+    })
+    .await
+    .map_err(|_| Code::INTERNAL_SERVER_ERROR)?
+}
 pub async fn serve(root: PathBuf, port: u16, approved: Option<PathBuf>) -> std::io::Result<()> {
     let app = Arc::new(App::default());
     app.roots.lock().unwrap().extend(
@@ -136,6 +160,7 @@ pub async fn serve(root: PathBuf, port: u16, approved: Option<PathBuf>) -> std::
     let origin = format!("http://{host}");
     let listener = tokio::net::TcpListener::bind(&host).await?;
     let router=Router::new()
+.route("/api/history/{id}/{rev}",post(history))
 .route("/api/health",get(||async{Json(json!({"name":"CodeAtlas","pid":std::process::id()}))}))
 .route("/api/projects",get(projects)).route("/api/select",post(select))
 .route("/api/analyze/{id}",post(analyze)).route("/api/progress",get(progress)).route("/api/cancel",post(cancel))

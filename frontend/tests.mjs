@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -175,6 +176,34 @@ try {
   await click("Refresh analysis");
   await count(1);
   assert.equal(await readFile(join(tmp, "Test.java"), "utf8"), src);
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Example",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgSign=false",
+        "-c",
+        "core.hooksPath=.disabled-hooks",
+        ...args,
+      ],
+      { cwd: tmp },
+    );
+  git("init", "-q", "--template=", "-b", "main");
+  git("add", "Test.java");
+  git("commit", "-qm", "initial");
+  await writeFile(join(tmp, "Test.java"), "class Test { B b; } class B {}");
+  git("add", "Test.java");
+  git("commit", "-qm", "add B");
+  await click("Git Evolution");
+  await p.getByText("Compare revisions").click();
+  await p.getByText("Test → B").waitFor();
+  await click("Research");
+  await p.getByText("Incremental refresh").waitFor();
+  await click("Architecture Explorer");
   await p.route("**/api/analyze/*", async (route) => {
     await new Promise((r) => setTimeout(r, 500));
     await route.fulfill({ status: 422 });

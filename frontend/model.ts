@@ -42,6 +42,7 @@ export type Report = {
   };
   cycles: number[][];
   ms: number;
+  reused: number;
   summary: {
     physical: number;
     source: number;

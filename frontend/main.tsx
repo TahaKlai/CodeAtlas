@@ -1,9 +1,11 @@
+import { History } from "./History";
 import { Mapping } from "./Mapping";
 import { diagram } from "./export";
 import { Quality } from "./Quality";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, useMemo, useRef } from "react";
 import {
+  HistoryIcon,
   Cable,
   Gauge,
   Scale,
@@ -56,6 +58,7 @@ const pages = [
   "Code Quality",
   "Architecture Rules",
   "API Mapping",
+  "Git Evolution",
 ];
 const icons = [
   FolderOpen,
@@ -71,6 +74,7 @@ const icons = [
   Gauge,
   Scale,
   Cable,
+  HistoryIcon,
 ];
 function App() {
   const [report, R] = useState<Report>(),
@@ -304,7 +308,7 @@ function App() {
         </button>
       </header>
       <nav>
-        {[0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 9, 6, 7].map((i) => {
+        {[0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 13, 9, 6, 7].map((i) => {
           const Icon = icons[i];
           return (
             <div key={i} className={"nav" + i}>
@@ -413,8 +417,65 @@ function App() {
               identifiers and paths.
             </p>
           </section>
+        ) : page === 13 ? (
+          <History project={project} />
         ) : page === 9 ? (
           <section>
+            <h2>Incremental refresh</h2>
+            <p>
+              One Java file changed per round. Median of five runs, milliseconds
+              except impact traversal in microseconds.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Files",
+                    "Full",
+                    "Refresh",
+                    "Speedup",
+                    "Graph",
+                    "Impact (μs)",
+                  ].map((s) => (
+                    <th key={s}>{s}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  [
+                    100, 16.941, 20.387, 15.667, 23.663, 15.714, 22.999, 0.303,
+                    8,
+                  ],
+                  [
+                    500, 66.702, 59.569, 56.914, 69.559, 52.444, 65.215, 1.001,
+                    21,
+                  ],
+                  [
+                    1000, 124.824, 116.111, 115.458, 153.983, 113.66, 117.295,
+                    2.096, 81,
+                  ],
+                  [
+                    5000, 593.946, 569.704, 570.797, 1026.082, 548.165, 741.328,
+                    12.844, 264,
+                  ],
+                ].map(([n, full, inc, , , , , g, t]) => (
+                  <tr key={n}>
+                    <td>{n}</td>
+                    <td>{full}</td>
+                    <td>{inc}</td>
+                    <td>{(full / inc).toFixed(2)}×</td>
+                    <td>{g}</td>
+                    <td>{t}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p>
+              Checking content and copying cached declarations outweighed
+              parsing savings for 100 tiny files. The two experiments used
+              different analyzer versions.
+            </p>
             <h2>Parallel parsing</h2>
             <p>
               Baseline study · Windows · Ryzen 5 5600H · 12 workers · five
@@ -459,7 +520,8 @@ function App() {
               ].join(" + ")}
             </h2>
             <p>
-              Analyzed at {stamp} in {report.ms.toFixed(2)} ms
+              Analyzed at {stamp} in {report.ms.toFixed(2)} ms · {report.reused}{" "}
+              unchanged files reused
             </p>
             <div className="stats">
               {stats.map(([k, v]) => (

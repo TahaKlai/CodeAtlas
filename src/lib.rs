@@ -1,3 +1,4 @@
+pub mod history;
 pub mod http;
 pub mod java;
 mod typescript;
@@ -18,8 +19,8 @@ fn patterns(values: &[String]) -> Result<GlobSet, globset::Error> {
     }
     b.build()
 }
-fn safe(e: &ignore::DirEntry) -> bool {
-    let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+pub fn safe_name(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
     if n.starts_with('.')
         || ["secret", "credential", "password", "privatekey"]
             .iter()
@@ -40,6 +41,12 @@ fn safe(e: &ignore::DirEntry) -> bool {
             | "generated-sources"
             | "dependencies"
     ) {
+        return false;
+    }
+    true
+}
+fn safe(e: &ignore::DirEntry) -> bool {
+    if !safe_name(&e.file_name().to_string_lossy()) {
         return false;
     }
     #[cfg(windows)]
