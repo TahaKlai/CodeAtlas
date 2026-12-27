@@ -150,6 +150,20 @@ try {
   await p.getByText("Review warnings · 1").waitFor();
   await click("Reports");
   await p.getByText("Print / Save PDF").waitFor();
+  for (const [button, needle] of [
+    ["Save HTML", "<table>"],
+    ["Evidence CSV", '"From","Target"'],
+  ]) {
+    const pending = p.waitForEvent("download");
+    await p.getByText(button).click();
+    const result = await readFile(await (await pending).path(), "utf8");
+    assert.ok(result.includes(needle) && result.includes("OrderService"));
+  }
+  await p.getByLabel("References", { exact: true }).uncheck();
+  assert.equal(await p.getByText("References", { exact: true }).count(), 1);
+  await click("Code Quality");
+  await p.getByText("Review warnings · 1").waitFor();
+  await click("Reports");
   const file = p.waitForEvent("download");
   await p.getByText("Export JSON").click();
   assert.equal(

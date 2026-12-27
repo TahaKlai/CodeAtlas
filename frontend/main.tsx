@@ -1,3 +1,4 @@
+import { Reports } from "./Reports";
 import { History } from "./History";
 import { Mapping } from "./Mapping";
 import { diagram } from "./export";
@@ -115,7 +116,7 @@ function App() {
       const r: Report = await api("analyze/" + i, true);
       R(r);
       J(i);
-      T(new Date().toLocaleTimeString());
+      T(new Date().toLocaleString());
       S(
         r.graph.dependencies.reduce(
           (best, x, j, a) => (x.length > a[best].length ? j : best),
@@ -201,7 +202,9 @@ function App() {
     let list = (simulated?.nodes ?? nodes).filter(
       (x) =>
         filter === "All types" ||
-        (filter === "Cycles" ? x.cycle >= 0 : x.role === filter),
+        (filter === "Cycles"
+          ? x.cycle >= 0
+          : x.role === filter || filter === "pkg:" + x.pkg),
     );
     if (page === 5 || page === 8)
       list = list.filter(
@@ -507,7 +510,9 @@ function App() {
               <p key={i}>{w}</p>
             ))}
           </section>
-        ) : page === 1 || page === 6 ? (
+        ) : page === 6 ? (
+          <Reports r={report} name={name} stamp={stamp} />
+        ) : page === 1 ? (
           <section>
             <h2>
               {name} ·{" "}
@@ -531,11 +536,7 @@ function App() {
                 </div>
               ))}
             </div>
-            {page === 6 && (
-              <button className="solid" onClick={() => print()}>
-                <FileDown /> Print / Save PDF
-              </button>
-            )}
+
             <h3>Most connected types</h3>
             {[...nodes]
               .sort(
@@ -558,10 +559,18 @@ function App() {
               ))}
             <h3>Packages</h3>
             {[...new Set(nodes.map((t) => t.pkg))].map((pkg) => (
-              <p key={pkg}>
+              <button
+                className="row"
+                key={pkg}
+                onClick={() => {
+                  go(2);
+                  V("pkg:" + pkg);
+                  pick(nodes.find((x) => x.pkg === pkg)!.i);
+                }}
+              >
                 {pkg || "Default"} · {nodes.filter((t) => t.pkg === pkg).length}{" "}
                 types
-              </p>
+              </button>
             ))}
             <h3>Diagnostics</h3>
             {[...report.warnings, ...g.duplicates].map((w, i) => (
@@ -613,7 +622,8 @@ function App() {
                       const t = nodes.find((x) =>
                         e.target.value === "Cycles"
                           ? x.cycle >= 0
-                          : x.role === e.target.value,
+                          : x.role === e.target.value ||
+                            e.target.value === "pkg:" + x.pkg,
                       );
                       if (t) pick(t.i);
                     }}
@@ -625,6 +635,13 @@ function App() {
                     ].map((v) => (
                       <option key={v}>{v}</option>
                     ))}
+                    <optgroup label="Packages and modules">
+                      {Object.keys(report.summary.packages).map((pkg) => (
+                        <option key={pkg} value={"pkg:" + pkg}>
+                          {pkg || "Default package"}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                   {isImpact ? (
                     <>

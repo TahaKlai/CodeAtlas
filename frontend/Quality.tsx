@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Data, Report } from "./model";
 const defaults = {
   Complexity: 10,
@@ -28,9 +28,21 @@ export function Quality({
   configure: boolean;
   focus: (id: number) => void;
 }) {
-  const [limits, set] = useState(defaults);
-  const [cycle, C] = useState(true),
-    [boundary, B] = useState(true);
+  const [limits, set] = useState<typeof defaults>(
+    () =>
+      JSON.parse(sessionStorage.getItem("atlas-limits") ?? "null") ?? defaults,
+  );
+  const [cycle, C] = useState(
+      sessionStorage.getItem("atlas-cycle") !== "false",
+    ),
+    [boundary, B] = useState(
+      sessionStorage.getItem("atlas-boundary") !== "false",
+    );
+  useEffect(() => {
+    sessionStorage.setItem("atlas-limits", JSON.stringify(limits));
+    sessionStorage.setItem("atlas-cycle", String(cycle));
+    sessionStorage.setItem("atlas-boundary", String(boundary));
+  }, [limits, cycle, boundary]);
   const { nodes, links } = data;
   const s = r.summary;
   const findings: {
@@ -98,7 +110,7 @@ export function Quality({
         <>
           <h2>Review thresholds</h2>
           <p>
-            Changes apply to this review. Values strictly above each limit
+            Changes apply to this browser tab. Values strictly above each limit
             produce a warning.
           </p>
           {(Object.keys(defaults) as (keyof typeof defaults)[]).map((k) => (
@@ -195,8 +207,11 @@ export function Quality({
         <button className="row" key={n.i} onClick={() => focus(n.i)}>
           {n.name}
           <small>
-            WMC {n.members.reduce((v, m) => v + (m.complexity ?? 0), 0)} ·{" "}
-            {r.graph.dependents[n.i].length} in ·{" "}
+            WMC{" "}
+            {n.members.some((m) => m.complexity != null)
+              ? n.members.reduce((v, m) => v + (m.complexity ?? 0), 0)
+              : "—"}{" "}
+            · {r.graph.dependents[n.i].length} in ·{" "}
             {r.graph.dependencies[n.i].length} out
           </small>
         </button>
